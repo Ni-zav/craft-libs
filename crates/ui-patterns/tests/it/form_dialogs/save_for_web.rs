@@ -852,3 +852,24 @@ fn the_dialog_keeps_its_size_across_views_and_resizes_by_its_edge() {
     let dragged = dialog_rect(&fixture);
     assert!(dragged.width() > one_pane.width() + 60.0, "the right edge widens the dialog: {dragged:?} from {one_pane:?}");
 }
+
+/// Investigate PhotoCraft #24176: the Save action must remain visible and usable at different UI text sizes.
+#[trial]
+fn save_remains_visible_and_clickable_across_text_sizes() {
+    for size in [craft_theme::TextSize::Small, craft_theme::TextSize::Medium, craft_theme::TextSize::Large] {
+        let host = Rc::new(RefCell::new(DialogHost::new()));
+        let shown = Rc::clone(&host);
+        let mut fixture = Fixture::new(move |ui| shown.borrow_mut().run(ui));
+        fixture.os(craft_host::target::Os::Mac);
+        fixture.text_size(size).room(vec2(1080.0, 760.0));
+        host.borrow_mut().open(HostedSaveForWeb::new("poster.psd", IMAGE, texture()));
+        fixture.settle();
+
+        let save = fixture.by_label("Save…").unwrap_or_else(|| panic!("Save is present at {size:?}"));
+        let visible = fixture.texts().iter().any(|run| run.text == "Save…" && run.clip.expand(0.5).contains_rect(run.rect));
+        assert!(visible, "Save text is visible at {size:?}");
+        assert!(Rect::from_min_size(Pos2::ZERO, vec2(1080.0, 760.0)).contains_rect(save.rect), "Save fits in the window at {size:?}");
+        fixture.click(&save).settle();
+        assert!(host.borrow_mut().get_mut::<HostedSaveForWeb>().and_then(HostedSaveForWeb::pick_path).is_some(), "Save asks for a path at {size:?}");
+    }
+}
